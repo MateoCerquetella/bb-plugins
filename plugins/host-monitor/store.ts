@@ -62,6 +62,7 @@ export const hostMonitorMigrations = [
     config_json TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+  `CREATE INDEX IF NOT EXISTS fleet_samples_collected_at ON fleet_samples(collected_at)`,
 ];
 
 export function bucketSizeFor(rangeMs: number): number {
