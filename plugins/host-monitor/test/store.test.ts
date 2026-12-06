@@ -100,3 +100,29 @@ test("history is isolated per host and never exceeds 720 relative buckets", () =
     db.close();
   }
 });
+
+test("pruning seeks expired samples by time instead of scanning every host's history", () => {
+  const db = new Database(":memory:");
+  try {
+    for (const migration of hostMonitorMigrations) db.exec(migration);
+    const store = new HostMonitorStore(db);
+    for (const hostId of ["host-alpha", "host-bravo"]) {
+      for (let collectedAtMs = 1_000; collectedAtMs <= 10_000; collectedAtMs += 1_000) {
+        store.insert(hostId, snapshot(collectedAtMs, 10), collectedAtMs);
+      }
+    }
+    const plan = db.prepare("EXPLAIN QUERY PLAN DELETE FROM fleet_samples WHERE collected_at < ?").all(5_000) as Array<{ detail: string }>;
+    assert.deepEqual(
+      plan.map((step) => step.detail),
+      ["SEARCH fleet_samples USING INDEX fleet_samples_collected_at (collected_at<?)"],
+    );
+    store.prune(5_000);
+    const kept = db.prepare("SELECT host_id AS hostId, min(collected_at) AS oldest, count(*) AS samples FROM fleet_samples GROUP BY host_id ORDER BY host_id").all();
+    assert.deepEqual(kept, [
+      { hostId: "host-alpha", oldest: 5_000, samples: 6 },
+      { hostId: "host-bravo", oldest: 5_000, samples: 6 },
+    ]);
+  } finally {
+    db.close();
+  }
+});
