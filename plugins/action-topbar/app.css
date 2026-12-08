@@ -5,10 +5,6 @@
   --action-topbar-drag-ghost-z-index: 2147483003;
 }
 
-[data-action-topbar-native-strip] {
-  display: none !important;
-}
-
 [data-action-topbar-center] {
   gap: 0.5rem;
   overflow: hidden;

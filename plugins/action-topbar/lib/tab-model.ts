@@ -70,7 +70,6 @@ function parseTabSummary(value: unknown): TabSummary | null {
   if (
     typeof record.id !== "string" ||
     record.id.length === 0 ||
-    record.id.length > MAX_TAB_ID_LENGTH ||
     !isTabKind(record.kind) ||
     typeof record.label !== "string" ||
     record.label.length === 0 ||

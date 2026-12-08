@@ -9,6 +9,7 @@ type ThreadTabsResult = Awaited<
 >;
 
 test("projects BB tab state into the compact frontend RPC model", async (t) => {
+  const sideChatId = `plugin-panel:side-chat:${"quote ".repeat(150)}`;
   const fake = createFakePluginHost({
     pluginId: "action-topbar",
     sdk: {
@@ -20,11 +21,11 @@ test("projects BB tab state into the compact frontend RPC model", async (t) => {
               tabs: [
                 { id: "info", kind: "thread-info" as const },
                 {
-                  id: "taskboard",
+                  id: sideChatId,
                   kind: "plugin-panel" as const,
-                  pluginId: "taskboard",
-                  actionId: "taskboard-panel",
-                  title: "Taskboard",
+                  pluginId: "side-chat",
+                  actionId: "side-chat",
+                  title: "Side chat",
                   paramsJson: null,
                 },
                 {
@@ -57,11 +58,11 @@ test("projects BB tab state into the compact frontend RPC model", async (t) => {
         relaunchActionId: null,
       },
       {
-        id: "taskboard",
+        id: sideChatId,
         kind: "plugin-panel",
-        label: "Taskboard",
+        label: "Side chat",
         closable: true,
-        relaunchActionId: "plugin-action:taskboard:taskboard-panel",
+        relaunchActionId: "plugin-action:side-chat:side-chat",
       },
       {
         id: "terminal",
@@ -78,12 +79,15 @@ test("projects BB tab state into the compact frontend RPC model", async (t) => {
 });
 
 test("persists a topbar drag reorder through BB's tab revision API", async (t) => {
+  const prefix = `plugin-panel:${"quote".repeat(150)}`;
+  const taskboardId = `${prefix}:taskboard`;
+  const recapId = `${prefix}:recap`;
   let state: ThreadTabsResult = {
     revision: 4,
     tabs: [
       { id: "info", kind: "thread-info" },
       {
-        id: "taskboard",
+        id: taskboardId,
         kind: "plugin-panel",
         pluginId: "taskboard",
         actionId: "taskboard-panel",
@@ -91,7 +95,7 @@ test("persists a topbar drag reorder through BB's tab revision API", async (t) =
         paramsJson: null,
       },
       {
-        id: "recap",
+        id: recapId,
         kind: "plugin-panel",
         pluginId: "bb-recap",
         actionId: "recap",
@@ -121,15 +125,15 @@ test("persists a topbar drag reorder through BB's tab revision API", async (t) =
   await plugin(fake.bb);
 
   const result = (await fake.harness.behavior.callRpc("reorderTabs", {
-    activeTabId: "recap",
-    overTabId: "taskboard",
+    activeTabId: recapId,
+    overTabId: taskboardId,
     threadId: "thr_1",
   })) as { revision: number; tabs: Array<{ id: string }> };
 
   assert.equal(result.revision, 5);
   assert.deepEqual(
     result.tabs.map((tab) => tab.id),
-    ["info", "recap", "taskboard"],
+    ["info", recapId, taskboardId],
   );
   assert.deepEqual(fake.harness.inspection.sdk.callsTo("threads.tabs.update"), [
     [
@@ -140,6 +144,14 @@ test("persists a topbar drag reorder through BB's tab revision API", async (t) =
       },
     ],
   ]);
+  const closed = await fake.harness.behavior.callRpc("closeTab", {
+    tabId: recapId,
+    threadId: "thr_1",
+  });
+  assert.deepEqual(closed, await fake.harness.behavior.callRpc("listTabs", {
+    threadId: "thr_1",
+  }));
+  assert.deepEqual(state.tabs.map((tab) => tab.id), ["info", taskboardId]);
 });
 
 test("closes a topbar tab through BB's tab revision API", async (t) => {

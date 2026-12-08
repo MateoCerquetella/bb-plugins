@@ -8,15 +8,13 @@ const source = readFileSync(
 );
 const styles = readFileSync(new URL("../app.css", import.meta.url), "utf8");
 
-test("mounts the owned strip in the thread-header center and leaves native plus alone", () => {
+test("mounts the owned strip without hiding native panel controls", () => {
   assert.match(source, /root\.dataset\.actionTopbarRoot = ""/);
   assert.match(source, /center\.append\(root\)/);
   assert.doesNotMatch(source, /action-topbar__host-trigger/);
   assert.doesNotMatch(source, /bypassNativeTrigger/);
-  assert.match(
-    styles,
-    /\[data-action-topbar-native-strip\]\s*\{\s*display: none/,
-  );
+  assert.doesNotMatch(source, /dataset\.actionTopbarNativeStrip/);
+  assert.doesNotMatch(styles, /\[data-action-topbar-native-strip\]/);
   assert.doesNotMatch(
     styles,
     /thread-secondary-panel-top-chrome[^}]*display:\s*none/,
@@ -35,7 +33,6 @@ test("keeps lifecycle and drag work event-driven and reversible", () => {
   assert.doesNotMatch(source, /setInterval/);
   assert.match(source, /endTopbarDrag\(false\);\s*removeTopbar\(\)/);
   assert.match(source, /observer\.disconnect\(\)/);
-  assert.match(source, /restoreNativeStrips\(\)/);
   assert.match(source, /window\.removeEventListener\("pointermove"/);
 });
 

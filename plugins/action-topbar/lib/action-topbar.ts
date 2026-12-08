@@ -801,7 +801,6 @@ export function mountActionTopbar(
   let reconcileFrame: number | null = null;
   let disposed = false;
   const feedbackTimers = new Set<number>();
-  const hiddenNativeStrips = new Set<HTMLElement>();
 
   const announce = (message: string): void => {
     live.textContent = "";
@@ -846,13 +845,6 @@ export function mountActionTopbar(
     launcherError = null;
     topbar?.trigger.setAttribute("aria-expanded", "false");
     if (restoreFocus) topbar?.trigger.focus();
-  };
-
-  const restoreNativeStrips = (): void => {
-    for (const strip of hiddenNativeStrips) {
-      delete strip.dataset.actionTopbarNativeStrip;
-    }
-    hiddenNativeStrips.clear();
   };
 
   const removeTopbar = (): void => {
@@ -1776,14 +1768,6 @@ export function mountActionTopbar(
     });
   };
 
-  const hideNativeTabStrip = (): void => {
-    if (topbar === null) return;
-    const strip = chooseNativeTabStrip();
-    if (strip === null) return;
-    strip.dataset.actionTopbarNativeStrip = "";
-    hiddenNativeStrips.add(strip);
-  };
-
   function syncNativeTabs(): void {
     const nativeTabs = readNativeTabs();
     currentNativeFingerprint = nativeTabsFingerprint(nativeTabs);
@@ -1793,7 +1777,6 @@ export function mountActionTopbar(
       actions,
       currentMirrors,
     );
-    hideNativeTabStrip();
     renderTopbar();
     renderLauncher();
   }
@@ -1806,11 +1789,9 @@ export function mountActionTopbar(
     if (threadId === null || row === null) {
       endTopbarDrag(false);
       removeTopbar();
-      restoreNativeStrips();
       return;
     }
     ensureTopbar(row);
-    hideNativeTabStrip();
     if (threadId !== snapshotThreadId) {
       tabsSnapshot = null;
       snapshotThreadId = null;
@@ -1833,7 +1814,6 @@ export function mountActionTopbar(
       syncNativeTabs();
       if (tabsSnapshot !== null) void loadTabs(threadId);
     } else {
-      hideNativeTabStrip();
       renderTopbar();
     }
     positionLauncher();
@@ -1882,7 +1862,6 @@ export function mountActionTopbar(
     for (const timer of feedbackTimers) window.clearTimeout(timer);
     feedbackTimers.clear();
     removeTopbar();
-    restoreNativeStrips();
     document.removeEventListener("pointerdown", documentPointerDown, true);
     window.removeEventListener("resize", reposition);
     window.removeEventListener("scroll", reposition, true);
