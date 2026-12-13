@@ -66,6 +66,7 @@ export type RawUsageResponse = Partial<
 >;
 
 export interface UsageWindow {
+  model?: string;
   label: string;
   usedPercent: number;
   barPercent: number;
@@ -116,6 +117,9 @@ export interface ProviderUsage {
    */
   accounts?: PooledAccountUsage[];
   currentAccountId?: string;
+  defaultAccountId?: string;
+  selectableAccountIds?: string[];
+  threadAccountId?: string;
   /** True when a live thread or in-flight Account Pooler route is using this provider. */
   inUse?: boolean;
 }
@@ -444,11 +448,17 @@ export function formatResetTime(
   if (value === null) return "Reset unavailable";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Reset unavailable";
-  return `Resets ${new Intl.DateTimeFormat(locale, {
+  const remaining = Math.ceil((date.getTime() - Date.now()) / 60_000);
+  const hours = Math.floor(remaining / 60);
+  const duration = hours >= 24
+    ? Math.floor(hours / 24) + "d " + hours % 24 + "h"
+    : (hours ? hours + "h " : "") + remaining % 60 + "m";
+  const prefix = remaining > 0 ? "Resets in " + duration + " · " : "Resets ";
+  return prefix + new Intl.DateTimeFormat(locale, {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
-  }).format(date)}`;
+  }).format(date);
 }
 
 export function formatFetchedAt(value: string, locale?: string): string {

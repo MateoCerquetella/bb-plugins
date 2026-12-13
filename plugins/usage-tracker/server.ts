@@ -44,6 +44,7 @@ const resetCreditsSchema = z
 
 const usageWindowSchema = z
   .object({
+    model: z.string().optional(),
     label: z.string(),
     usedPercent: z.number().finite(),
     barPercent: z.number().finite().min(0).max(100),
@@ -94,6 +95,8 @@ const providerSchema = z
     resetCredits: resetCreditsSchema.nullable().optional(),
     accounts: z.array(pooledAccountSchema).optional(),
     currentAccountId: z.string().optional(),
+    defaultAccountId: z.string().optional(),
+    selectableAccountIds: z.array(z.string()).optional(),
     inUse: z.boolean().optional(),
   })
   .strict();
@@ -133,6 +136,10 @@ export const usageRpcContract = defineRpcContract({
         compactLimit: z.enum(COMPACT_LIMIT_OPTIONS),
       })
       .strict(),
+  },
+  threadBinding: {
+    input: z.object({ threadId: z.string().min(1).max(128) }).strict(),
+    output: z.object({ providerId: z.string(), resourceId: z.string() }).nullable(),
   },
   getUsage: {
     input: z.null(),
@@ -261,6 +268,25 @@ export default function plugin(bb: BbPluginApi) {
         enabledProviderIds: enabledSidebarProviderIds(preferences),
         compactLimit: normalizeCompactLimitOption(preferences.compactLimit),
       };
+    },
+    async threadBinding({ threadId }) {
+      // Older Poolers only expose provider-wide usage. Never infer a thread
+      // binding from activity elsewhere on the machine.
+      const method = "account-pool.v1.threadBinding";
+      const sources = await bb.sdk.plugins.experimental_discoverRpc({ method });
+      const source = sources.find((entry) => entry.pluginId === "account-pool") ??
+        sources.find((entry) => entry.pluginId === "account-pool-indicator");
+      if (!source) return null;
+      const binding = await bb.sdk.plugins.callRpc({
+        pluginId: source.pluginId,
+        method,
+        input: { threadId },
+        outputSchema: z.object({
+          state: z.string(), providerId: z.string().nullable(), resourceId: z.string().nullable(),
+        }),
+      }).catch(() => null);
+      if (binding?.state !== "confirmed" || !binding.resourceId || !binding.providerId) return null;
+      return { providerId: binding.providerId, resourceId: binding.resourceId };
     },
     async getUsage() {
       const preferences = await settings.get();

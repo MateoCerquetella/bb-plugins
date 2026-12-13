@@ -1,3 +1,4 @@
+import { forThread, type ThreadBinding } from "./sidebar-usage.ts";
 import {
   formatCost,
   formatCurrencyAmount,
@@ -641,10 +642,12 @@ function accountSection(
     const action = element(
       "button",
       "usage-tracker-sidebar__account-switch",
-      "Use this account",
+      "Prefer for new threads",
     );
     action.type = "button";
-    action.addEventListener("click", onSelect);
+    action.addEventListener("click", () => {
+      if (window.confirm("Prioritize " + title + " for new threads and failover? Existing accounts stay enabled. Requires first mode.")) onSelect();
+    });
     section.append(heading, rows, action);
   } else {
     section.append(heading, rows);
@@ -711,7 +714,7 @@ function detailsCard(
   windows.tabIndex = 0;
   windows.setAttribute("role", "region");
   windows.setAttribute("aria-label", `${provider.name} usage windows`);
-  if (accounts.length > 1) {
+  if (accounts.length > 1 || (pooled && accounts.length === 1)) {
     windows.dataset.pooled = "true";
     const ordered = [...accounts].sort((left, right) => {
       const leftCurrent = left.id === provider.currentAccountId ? 0 : 1;
@@ -723,13 +726,19 @@ function detailsCard(
         const isCurrent = pooled && account.id === provider.currentAccountId;
         return accountSection(
           account.accountEmail ?? account.label,
-          isCurrent
-            ? "Current"
-            : account.status === "ok"
-              ? account.planLabel
-              : providerStatusLabel(account.status),
+          account.id === provider.threadAccountId
+            ? "This thread"
+            : account.id === provider.defaultAccountId
+              ? "New threads"
+              : isCurrent
+                ? "Displayed account"
+                : account.status === "ok"
+                  ? account.planLabel
+                  : providerStatusLabel(account.status),
           { ...provider, ...account, id: provider.id, accounts: undefined },
-          isCurrent || !pooled || onSelectAccount === null
+          account.id === provider.defaultAccountId ||
+          !provider.selectableAccountIds?.includes(account.id) ||
+          account.status !== "ok" || !pooled || onSelectAccount === null
             ? null
             : () => onSelectAccount(account.id),
         );
@@ -888,21 +897,53 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
   let requestedFocus: SidebarFocusTarget = null;
   let disposed = false;
 
+  let binding: ThreadBinding | null = null;
+  let route: string | null = null;
+  let bindingRequest = 0;
+  let lastPath = location.pathname;
+  async function syncBinding(force = false) {
+    const threadId = location.pathname.match(/\/threads\/([^/]+)/u)?.[1] ?? null;
+    if (!force && threadId === route) return;
+    if (threadId !== route) {
+      binding = null;
+      route = threadId;
+      render();
+    }
+    const request = ++bindingRequest;
+    if (!threadId) return;
+    let next: ThreadBinding | null = null;
+    try {
+      const response = await fetch("/api/v1/plugins/usage-tracker/rpc/threadBinding", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ threadId }), credentials: "same-origin", signal,
+      });
+      const payload = (await response.json()) as RpcEnvelope<ThreadBinding | null>;
+      if (response.ok && payload.ok) next = payload.result ?? null;
+    } catch {
+      // A missing binding leaves only the explicit pool-wide selection.
+    }
+    if (disposed || request !== bindingRequest) return;
+    if (next?.resourceId !== binding?.resourceId || next?.providerId !== binding?.providerId) {
+      binding = next;
+      render();
+    }
+  }
+
   const providerFor = (providerId: SidebarProviderId): ProviderUsage =>
-    lastKnownSnapshot?.providers.find(
-      (provider) => provider.id === providerId,
-    ) ??
-    emptyProvider(providerId);
+    forThread(
+      lastKnownSnapshot?.providers.find((provider) => provider.id === providerId) ??
+        emptyProvider(providerId),
+      binding,
+    );
 
   const overviewItems = (): SidebarUsageOverviewItem[] =>
     enabledProviderIds.map((providerId) => {
       const provider = providerFor(providerId);
+      const current = currentSnapshot?.providers.find((candidate) => candidate.id === providerId);
       return {
         provider,
         selection: selectSidebarUsagePrimary(
-          currentSnapshot?.providers.find(
-            (candidate) => candidate.id === providerId,
-          ),
+          current && forThread(current, binding),
           provider,
           compactLimit,
         ),
@@ -1142,6 +1183,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
         ? (previousWindows?.scrollTop ?? 0)
         : 0;
     root.dataset.providerCount = String(enabledProviderIds.length);
+    root.dataset.threadBinding = "supported";
     root.hidden = enabledProviderIds.length === 0;
     if (enabledProviderIds.length === 0) {
       root.replaceChildren();
@@ -1155,11 +1197,13 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       const providerId = selectedProviderId;
       content.push(
         detailsCard(
-          accountRows.find(
-            (item) =>
-              item.provider.id === providerId &&
-              item.provider.name === selectedRowName,
-          )?.provider ?? providerFor(providerId),
+          providerFor(providerId).currentAccountId !== undefined
+            ? providerFor(providerId)
+            : accountRows.find(
+                (item) =>
+                  item.provider.id === providerId &&
+                  item.provider.name === selectedRowName,
+              )?.provider ?? providerFor(providerId),
           () => {
             selectedProviderId = null;
             resetConfirmation = null;
@@ -1297,8 +1341,11 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           "aria-expanded",
           String(selectedProviderId === providerId),
         );
-        button.setAttribute("aria-label", primaryAccessibleText);
-        button.title = primaryAccessibleText;
+        const identity = accountIdentity(item.provider);
+        const context = item.provider.threadAccountId ? "This thread" :
+          item.provider.defaultAccountId ? "New threads" : "Displayed account";
+        button.title = identity ? context + " · " + identity + " · " + primaryAccessibleText : primaryAccessibleText;
+        button.setAttribute("aria-label", button.title);
 
         const mark = element("span", "usage-tracker-sidebar__mark");
         mark.append(providerGlyph(providerId));
@@ -1478,18 +1525,26 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     }
   };
 
-  const observer = new MutationObserver(scheduleEnsureMounted);
+  const observer = new MutationObserver(() => {
+    scheduleEnsureMounted();
+    if (location.pathname !== lastPath) {
+      lastPath = location.pathname;
+      void syncBinding();
+    }
+  });
   observer.observe(document.documentElement, { childList: true, subtree: true });
   ensureMounted();
   void load();
+  void syncBinding();
   void syncPreferences();
 
   const refreshInterval = window.setInterval(() => void load(), AUTO_REFRESH_MS);
   const preferencesRefreshInterval = window.setInterval(
-    () => void syncPreferences(),
+    () => { void syncPreferences(); if (!document.hidden) void syncBinding(true); },
     PREFERENCES_REFRESH_MS,
   );
   const refreshIfStale = (): void => {
+    void syncBinding(true);
     void syncPreferences();
     if (Date.now() - lastLoadedAt > 60_000) void load();
   };

@@ -1,3 +1,4 @@
+import { forThread, mergeLastKnownWindows } from "../lib/sidebar-usage.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadUsageSnapshot, type UsageSdk } from "../lib/load-usage.ts";
@@ -317,4 +318,29 @@ test("single pooled accounts preserve reported credit amounts", async () => {
     {}, { id: null, name: null }, new Date(),
   ), pooled);
   assert.deepEqual(snapshot.providers.find(p => p.id === "claudeCode")?.windows[0]?.cost, cost);
+});
+
+test("a confirmed thread binding wins only on its own route and provider", () => {
+  const base = {
+    id: "claudeCode" as const, name: "Claude Code", status: "ok" as const,
+    currentAccountId: "a", defaultAccountId: "a",
+    accountEmail: "a@example.com", planLabel: null, message: null, windows: [],
+    accounts: ["a", "b"].map((id) => ({
+      id, label: id, accountEmail: id + "@example.com", planLabel: null,
+      observedAt: null, status: "ok" as const, message: null, windows: [],
+    })),
+  };
+  const bound = forThread(base, { providerId: "claude-code", resourceId: "b" });
+  assert.equal(bound.threadAccountId, "b");
+  assert.equal(bound.defaultAccountId, "a");
+  assert.equal(bound.accountEmail, "b@example.com");
+  assert.equal(forThread(base, null), base);
+  assert.equal(forThread(base, { providerId: "codex", resourceId: "b" }), base);
+  assert.equal(forThread(base, { providerId: "claude-code", resourceId: "missing" }), base);
+
+  const model = { label: "Weekly · Fable", model: "fable", usedPercent: 95,
+    barPercent: 95, resetsAt: null, cost: null, kind: "weekly" as const };
+  const previous = { ...base, windows: [model] };
+  assert.equal(sidebarUsageWindows(previous).weekly, null);
+  assert.equal(mergeLastKnownWindows(bound, previous).windows.length, 0);
 });

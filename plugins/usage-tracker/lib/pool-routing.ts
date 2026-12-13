@@ -13,6 +13,7 @@ export interface PoolAccountRecord {
   email: string | null;
   label: string;
   enabled: boolean;
+  active: boolean;
   status: string;
   priority: number;
   lastUsedAt: number | null;
@@ -29,21 +30,10 @@ export function currentPoolAccountId(
   accounts: readonly PoolAccountRecord[],
   provider: PoolProvider,
 ): string | null {
-  const mine = accounts.filter((account) => account.provider === provider);
-  const enabled = mine.filter((account) => account.enabled);
-  const pool = enabled.length > 0 ? enabled : mine;
-  const flying = pool
-    .filter((account) => account.inFlight > 0)
-    .sort((left, right) => (right.lastUsedAt ?? 0) - (left.lastUsedAt ?? 0));
-  if (flying[0] !== undefined) return flying[0].id;
-  const ready = pool
-    .filter((account) => account.status === "ready")
-    .sort((left, right) => (right.lastUsedAt ?? 0) - (left.lastUsedAt ?? 0));
-  if (ready[0] !== undefined) return ready[0].id;
-  const recent = [...pool].sort(
-    (left, right) => (right.lastUsedAt ?? 0) - (left.lastUsedAt ?? 0),
+  const selected = accounts.filter(
+    (account) => account.provider === provider && account.enabled && account.active,
   );
-  return recent[0]?.id ?? null;
+  return selected.length === 1 ? selected[0]!.id : null;
 }
 
 export function preferredPoolAccountIds(
@@ -83,6 +73,7 @@ export function parsePoolAccountList(payload: unknown): PoolAccountRecord[] {
       email: typeof record.email === "string" ? record.email : null,
       label: typeof record.label === "string" ? record.label : id,
       enabled: record.enabled === true,
+      active: record.active === true,
       status: typeof record.status === "string" ? record.status : "unknown",
       priority: typeof record.priority === "number" ? record.priority : 100,
       lastUsedAt:
@@ -125,64 +116,28 @@ export interface PoolSwitchDependencies {
 
 let switchQueue: Promise<void> = Promise.resolve();
 
-async function restorePoolAccounts(
-  provider: PoolProvider,
-  accounts: readonly PoolAccountRecord[],
-  run: (args: string[]) => Promise<string>,
-): Promise<void> {
-  const order = accounts.map((account) => account.id);
-  if (order.length > 0) {
-    await run(["account", "reorder", provider, ...order]);
-  }
-  for (const account of accounts) {
-    await run(["account", "priority", account.id, String(account.priority)]);
-    await run([
-      "account",
-      account.enabled ? "enable" : "disable",
-      account.id,
-    ]);
-  }
-}
-
 async function performPoolAccountSwitch(
   providerId: ProviderId,
   accountId: string,
   dependencies: PoolSwitchDependencies,
 ): Promise<void> {
   const provider = poolProviderFor(providerId);
-  if (provider === null) {
-    throw new Error("This provider is not routed through Account Pooler.");
-  }
+  if (provider === null) throw new Error("Unsupported pool provider.");
   const run = dependencies.run ?? runPool;
-  const accounts = await (dependencies.loadAccounts?.() ??
-    loadPoolAccountRecords(run));
+  const accounts = await (dependencies.loadAccounts?.() ?? loadPoolAccountRecords(run));
   const mine = accounts.filter((account) => account.provider === provider);
-  if (!mine.some((account) => account.id === accountId)) {
-    throw new Error("That account is not in Account Pooler.");
+  const target = mine.find((account) => account.id === accountId);
+  if (!target?.enabled || target.status !== "ready") {
+    throw new Error("Enable a ready account in Account Pooler before selecting it.");
   }
-  try {
-    await run(["account", "enable", accountId]);
-    const order = [
-      accountId,
-      ...mine.map((account) => account.id).filter((id) => id !== accountId),
-    ];
-    await run(["account", "reorder", provider, ...order]);
-    await run(["account", "priority", accountId, "0"]);
-    for (const account of mine) {
-      if (account.id === accountId || !account.enabled) continue;
-      await run(["account", "disable", account.id]);
-    }
-  } catch (error) {
-    try {
-      await restorePoolAccounts(provider, mine, run);
-    } catch {
-      throw new AggregateError(
-        [error],
-        "Account switch failed and Account Pooler state could not be restored.",
-      );
-    }
-    throw error;
+  const settings = JSON.parse(await run(["config", "--json"]));
+  if (settings?.config?.accountSelection !== "first") {
+    throw new Error("Choosing a preferred account requires Account Pooler's first mode.");
   }
+  const rest = mine.filter((account) => account !== target)
+    .sort((left, right) => left.priority - right.priority);
+  // One provider-scoped update. The Pooler validates the complete membership.
+  await run(["account", "reorder", provider, target.id, ...rest.map((a) => a.id)]);
 }
 
 export function switchPoolAccount(
