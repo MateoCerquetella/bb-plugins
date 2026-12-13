@@ -60,8 +60,9 @@ test("closes an expanded provider card from the overview summary button", () => 
 
 test("shows the current pooled account instead of a combined total", () => {
   assert.doesNotMatch(source, /"Combined"/u);
-  assert.match(source, /\? "Current"/u);
-  assert.match(source, /Use this account/u);
+  assert.match(source, /"This thread"/u);
+  assert.match(source, /"New threads"/u);
+  assert.match(source, /Prefer for new threads/u);
   assert.match(source, /usage-tracker-sidebar__overview-account/u);
 });
 

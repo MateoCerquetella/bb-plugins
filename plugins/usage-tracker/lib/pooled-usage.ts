@@ -115,6 +115,7 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 function toUsageWindow(window: PoolWindow): UsageWindow {
   return {
     label: window.label,
+    ...(window.model ? { model: window.model } : {}),
     usedPercent: window.usedPercent,
     barPercent: clampPercent(window.usedPercent),
     resetsAt: window.resetsAt,
@@ -348,6 +349,8 @@ export function pooledProviderUsage(
     status,
     accountEmail: currentUsage?.accountEmail ?? provider.accountEmail,
     planLabel: currentUsage?.planLabel ?? provider.planLabel,
+    ...(currentUsage && currentUsage.id === preferredAccountId
+      ? { defaultAccountId: currentUsage.id } : {}),
     ...(currentUsage?.id === undefined ? {} : { currentAccountId: currentUsage.id }),
     message:
       status === "ok"

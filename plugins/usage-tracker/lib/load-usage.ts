@@ -1,6 +1,7 @@
 import {
   loadPoolAccountRecords,
   preferredPoolAccountIds,
+  poolProviderFor,
   type PoolAccountRecord,
 } from "./pool-routing.ts";
 import {
@@ -107,6 +108,13 @@ export async function loadUsageSnapshot(
     pooled,
     preferredPoolAccountIds(routedAccounts),
   );
+  for (const provider of snapshot.providers) {
+    if (provider.currentAccountId === undefined) continue;
+    const poolProvider = poolProviderFor(provider.id);
+    provider.selectableAccountIds = routedAccounts
+      .filter((account) => account.provider === poolProvider && account.enabled && account.status === "ready")
+      .map((account) => account.id);
+  }
   const activity = await loadInUseProviderIds(sdk, routedAccounts);
   return markProvidersInUse(snapshot, activity.ids, activity.complete);
 }
