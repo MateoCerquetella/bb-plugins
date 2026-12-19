@@ -34,10 +34,9 @@ Action panes on BB 0.46.1.
 - Open BB's native New Tab once after installing or removing another plugin;
   Action Topbar learns its live third-party action inventory.
 
-The right panel's own **+** continues to open BB's original Search files,
-Actions, and Recent page. The plugin hides only the duplicated content-tab
-pills there; Info, Diff, fullscreen/collapse, and hide-panel controls remain
-native and visible.
+Use BB's native tab strip to switch between right-panel tabs such as files,
+browser pages, and side chats. The right panel's **+** opens BB's Search files,
+Actions, and Recent page.
 
 The plugin does not recreate Browser, Terminal, Recap, File Manager, Git
 History, Side Chat, Taskboard, Workflows, or third-party panels. Main panes

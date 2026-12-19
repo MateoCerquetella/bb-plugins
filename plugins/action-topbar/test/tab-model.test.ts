@@ -146,8 +146,17 @@ test("validates RPC snapshots before the content script renders them", () => {
   assert.equal(
     parseTabsSnapshot({
       revision: 1,
-      tabs: [{ ...tabs[0], id: "x".repeat(513) }],
+      tabs: [{ ...tabs[0], id: "" }],
     }),
     null,
   );
+  const longId = "x".repeat(1_000);
+  const longTabs = [
+    { ...tabs[0], id: `${longId}-1` },
+    { ...tabs[0], id: `${longId}-2` },
+  ];
+  assert.deepEqual(parseTabsSnapshot({ revision: 1, tabs: longTabs }), {
+    revision: 1,
+    tabs: longTabs,
+  });
 });

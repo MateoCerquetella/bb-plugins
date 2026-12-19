@@ -17,7 +17,7 @@ const MAX_TABS = 200;
 
 const tabSummarySchema = z
   .object({
-    id: z.string().min(1).max(MAX_TAB_ID_LENGTH),
+    id: z.string().min(1),
     kind: z.enum(TAB_KINDS),
     label: z.string().min(1).max(MAX_TAB_LABEL_LENGTH),
     closable: z.boolean(),
