@@ -147,7 +147,7 @@ export function sidebarUsageWindows(
   const matching = (
     predicate: (window: { label: string; kind?: string }) => boolean,
   ) => {
-    const candidates = provider.windows.filter((window) => predicate(window));
+    const candidates = provider.windows.filter((window) => !window.model && predicate(window));
     return (provider.id === "antigravity"
       ? [...candidates].sort((a, b) => b.usedPercent - a.usedPercent)
       : candidates)[0] ?? null;
@@ -369,7 +369,8 @@ export function mergeLastKnownWindows(
   current: ProviderUsage,
   previous: ProviderUsage | undefined,
 ): ProviderUsage {
-  if (previous === undefined) return current;
+  if (previous === undefined || previous.currentAccountId !== current.currentAccountId ||
+      previous.accountEmail !== current.accountEmail) return current;
   // A healthy DeepSeek reading is complete: an empty window list means no
   // budget is configured, not that the provider temporarily failed.
   if (
@@ -419,4 +420,28 @@ export function mergeLastKnownWindows(
     return { ...current, windows, balance: previous.balance };
   }
   return { ...current, windows };
+}
+
+export interface ThreadBinding {
+  providerId: string;
+  resourceId: string;
+}
+
+/** Apply a binding only while presenting this route. Never cache it globally. */
+export function forThread(provider: ProviderUsage, binding: ThreadBinding | null): ProviderUsage {
+  if (!binding || provider.currentAccountId === undefined) return provider;
+  const providerId = provider.id === "claudeCode" ? "claude-code" : provider.id;
+  if (binding.providerId !== providerId) return provider;
+  const account = provider.accounts?.find((row) => row.id === binding.resourceId);
+  if (!account) return provider;
+  return {
+    ...provider,
+    threadAccountId: account.id,
+    currentAccountId: account.id,
+    accountEmail: account.accountEmail,
+    status: account.status,
+    message: account.message,
+    planLabel: account.planLabel,
+    windows: account.windows,
+  };
 }

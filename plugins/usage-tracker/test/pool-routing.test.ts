@@ -28,6 +28,7 @@ const payload = {
       email: "now@example.com",
       label: "Now",
       enabled: true,
+      active: true,
       status: "ready",
       priority: 50,
       lastUsedAt: 50,
@@ -39,6 +40,7 @@ const payload = {
       email: "codex@example.com",
       label: "Codex",
       enabled: true,
+      active: true,
       status: "ready",
       priority: 25,
       lastUsedAt: 10,
@@ -47,7 +49,7 @@ const payload = {
   ],
 };
 
-test("selects the in-flight enabled Account Pooler account as current", () => {
+test("uses the active pool default independently of in-flight traffic", () => {
   const accounts = parsePoolAccountList(payload);
   assert.equal(currentPoolAccountId(accounts, "claude"), "current");
   assert.deepEqual(preferredPoolAccountIds(accounts), {
@@ -68,7 +70,7 @@ test("serializes overlapping account switches", async () => {
         ...payload.accounts[2],
         id: "codex-b",
         label: "Codex B",
-        enabled: false,
+        enabled: true,
       },
     ],
   });
@@ -79,7 +81,7 @@ test("serializes overlapping account switches", async () => {
     maximumActive = Math.max(maximumActive, active);
     await new Promise((resolve) => setTimeout(resolve, 1));
     active -= 1;
-    return "";
+    return JSON.stringify({ config: { accountSelection: "first" } });
   };
 
   await Promise.all([
@@ -96,42 +98,37 @@ test("serializes overlapping account switches", async () => {
   assert.equal(maximumActive, 1);
 });
 
-test("restores account state after a partial switch failure", async () => {
+test("manual preference reorders once without disabling fallback accounts", async () => {
   const accounts = parsePoolAccountList({
-    accounts: [
-      payload.accounts[2],
-      {
-        ...payload.accounts[2],
-        id: "codex-b",
-        label: "Codex B",
-        enabled: false,
-      },
-    ],
+    accounts: [payload.accounts[2], { ...payload.accounts[2], id: "b", active: false, inFlight: 2 }],
   });
+  assert.equal(currentPoolAccountId(accounts, "codex"), "codex-a");
   const calls: string[][] = [];
-  let failed = false;
-
-  await assert.rejects(
-    () =>
-      switchPoolAccount("codex", "codex-b", {
-        loadAccounts: async () => accounts,
-        run: async (args) => {
-          calls.push(args);
-          if (!failed && args[1] === "priority") {
-            failed = true;
-            throw new Error("priority failed");
-          }
-          return "";
-        },
-      }),
-    /priority failed/u,
-  );
-
-  assert.deepEqual(calls.slice(-5), [
-    ["account", "reorder", "codex", "codex-a", "codex-b"],
-    ["account", "priority", "codex-a", "25"],
-    ["account", "enable", "codex-a"],
-    ["account", "priority", "codex-b", "25"],
-    ["account", "disable", "codex-b"],
+  const dependencies = {
+    loadAccounts: async () => accounts,
+    run: async (args: string[]) => {
+      calls.push(args);
+      return JSON.stringify({ config: { accountSelection: "first" } });
+    },
+  };
+  await switchPoolAccount("codex", "b", dependencies);
+  assert.deepEqual(calls, [
+    ["config", "--json"], ["account", "reorder", "codex", "b", "codex-a"],
   ]);
+  accounts[1]!.active = true;
+  assert.equal(currentPoolAccountId(accounts, "codex"), null);
+  accounts[1]!.enabled = false;
+  await assert.rejects(switchPoolAccount("codex", "b", dependencies), /Enable/u);
+  assert.equal(calls.length, 2);
+});
+
+test("rotation mode is preserved", async () => {
+  const accounts = parsePoolAccountList(payload);
+  await assert.rejects(switchPoolAccount("codex", "codex-a", {
+    loadAccounts: async () => accounts,
+    run: async (args) => {
+      assert.deepEqual(args, ["config", "--json"]);
+      return JSON.stringify({ config: { accountSelection: "stay" } });
+    },
+  }), /first mode/u);
 });

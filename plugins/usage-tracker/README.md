@@ -52,8 +52,14 @@ and, when a topped-up budget is configured, the share already used.
 - Shows the DeepSeek API total, granted, and topped-up balance when a key is
   configured, with a budget percentage that reaches 100% at a zero balance.
 - Works with BB's Account Pooler: when pooled accounts serve Claude Code or
-  Codex, the strip shows the currently selected account and the expanded
-  details list every pooled account's own limits.
+  Codex, the strip uses a confirmed thread binding when the Pooler exposes
+  one. Otherwise, a single active account is marked **New threads**.
+  **Displayed account** identifies a fallback reading when the selection is
+  ambiguous. Expand the details to compare individual accounts.
+- **Prefer for new threads** reorders enabled accounts in the Pooler's
+  `first` mode after confirmation. Other accounts stay enabled for failover.
+  Existing session bindings are preserved. Configure account availability
+  and selection mode in Account Pooler.
 - Shows the available Codex usage resets in the expanded details.
 - Includes reset timing and provider session status in the expanded view.
 - Refreshes automatically every five minutes and whenever a stale BB window
