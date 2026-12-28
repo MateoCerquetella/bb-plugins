@@ -1190,6 +1190,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       return;
     }
     const items = overviewItems();
+    root.toggleAttribute("data-summary", items.length > 2);
     const accountRows = accountItems(items);
     const content: Node[] = [];
 
@@ -1258,16 +1259,20 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       const average = averageProviderUsage(accountRows);
       const unavailableCount = accountRows.length - average.count;
       const resetTotal = totalResetCredits(accountRows.map((item) => item.provider));
-      const primarySummary =
+      const primaryReading =
         average.percent === null
-          ? "—%"
+          ? "Usage"
           : `${formatUsedPercent(average.percent)}%`;
+      const primarySummary = average.count > 1 ? `Avg ${primaryReading}` : primaryReading;
       const overviewIsVisible = isOverviewOpen && selectedProviderId === null;
       const action = overviewIsVisible ? "Close" : "Open";
+      const readingSource = average.count > 1
+        ? `average across ${average.names.join(" and ")}`
+        : `used by ${average.names[0]}`;
       const accessibleText =
         average.percent === null
           ? `Agent usage overview: no provider usage data available. ${action} usage overview.`
-          : `Agent usage overview: ${primarySummary} average across ${average.names.join(" and ")}; ${unavailableCount} provider${unavailableCount === 1 ? "" : "s"} without usage data; ${resetTotal} usage reset${resetTotal === 1 ? "" : "s"} available. ${action} usage overview.`;
+          : `Agent usage overview: ${primaryReading} ${readingSource}; ${unavailableCount} provider${unavailableCount === 1 ? "" : "s"} without usage data; ${resetTotal} usage reset${resetTotal === 1 ? "" : "s"} available. ${action} usage overview.`;
       const summary = element("button", "usage-tracker-sidebar__summary");
       summary.type = "button";
       summary.dataset.level = usageLevel(average.percent);
@@ -1278,11 +1283,11 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       summary.title = accessibleText;
 
       const mark = element("span", "usage-tracker-sidebar__summary-mark");
-      const contributors = accountRows.filter(
-        (item) => item.selection.window !== null,
-      );
-      if (contributors.length === 1) {
-        const providerId = contributors[0]!.provider.id as SidebarProviderId;
+      const contributor = average.count === 1 ? accountRows.find(
+        (item) => item.selection.window !== null && item.provider.balance === undefined,
+      ) : undefined;
+      if (contributor) {
+        const providerId = contributor.provider.id as SidebarProviderId;
         mark.dataset.provider = providerId;
         mark.append(providerGlyph(providerId));
       } else {
@@ -1295,12 +1300,10 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           "usage-tracker-sidebar__reading",
           isLoading && lastKnownSnapshot === null ? "…" : primarySummary,
         ),
-        element(
-          "span",
-          "usage-tracker-sidebar__summary-count",
-          `+${resetTotal}`,
-        ),
       );
+      if (resetTotal > 0) {
+        summary.append(element("span", "usage-tracker-sidebar__summary-count", `+${resetTotal}`));
+      }
       summary.addEventListener("click", () => {
         const cardOpen = selectedProviderId !== null || isOverviewOpen;
         if (cardOpen) {

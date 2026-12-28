@@ -49,27 +49,27 @@
   --usage-sidebar-width: 6.5rem;
 }
 
-.usage-tracker-sidebar:is(
-    [data-provider-count="3"],
-    [data-provider-count="4"]
-  ) {
-  --usage-sidebar-width: 7.25rem;
+.usage-tracker-sidebar[data-summary] {
+  /* Size the overview to its controls. Only provider rows need container queries. */
+  width: max-content;
+  max-width: 100%;
+  flex-basis: auto;
+  container-type: normal;
 }
 
 [data-collapsible="icon"] .usage-tracker-sidebar {
   display: none;
 }
 
-/* bb's footer menu is `flex-row flex-wrap-reverse`, so a strip that no longer
- * fits wraps onto a line above the footer icons. Keep the row intact and let
- * the strip alone absorb the shortfall. */
+/* Keep the tracker beside bb's actions. Older bb versions put the icons
+ * directly in this menu; newer versions measure a flexible group around More. */
 [data-sidebar="footer"] [data-sidebar="menu"]:has(> .usage-tracker-sidebar) {
   flex-wrap: nowrap;
 }
 
 [data-sidebar="footer"]
   [data-sidebar="menu"]:has(> .usage-tracker-sidebar)
-  > *:not(.usage-tracker-sidebar) {
+  > :not(.usage-tracker-sidebar, :has(#sidebar-footer-more)) {
   flex: none;
 }
 

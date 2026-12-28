@@ -37,8 +37,9 @@ and, when a topped-up budget is configured, the share already used.
 - Lets you show or hide every provider independently; the strip compacts for
   one or two providers and averages the selected usage percentages across all
   enabled providers with usage data. Zero-use providers count in the average;
-  providers without a reading are shown separately. It disappears when every
-  provider is disabled.
+  providers without a reading are shown separately. The compact summary labels
+  a multi-account average as `Avg` and only shows a reset badge when resets are
+  available. The strip disappears when every provider is disabled.
 - Opens the summary into a complete provider overview; select any overview row
   to drill into that provider's existing limit details.
 - Colors usage yellow from 80% and red from 95% in both compact and expanded
