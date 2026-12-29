@@ -45,6 +45,14 @@ the account. A missing selection shows **—** until the exact window returns.
 For accounts without an email the plugin uses the reported account ID when
 available. A single anonymous provider can only be tracked by provider.
 
+<p align="center">
+  <img src="../../docs/media/usage-tracker-quotas-normal.png" width="271" alt="Pinned Claude Code and Codex quotas beside both native actions" />
+  <br />
+  <img src="../../docs/media/usage-tracker-quotas-picker.png" width="255" alt="Quota choices with provider icons and illustrative account windows" />
+</p>
+
+The screenshots use example data. Available models depend on your provider.
+
 ## Features
 
 - Shows Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, and DeepSeek usage in BB's sidebar footer.
@@ -90,17 +98,7 @@ The configurable Compact limit was contributed by
 
 ## Install
 
-Usage Tracker requires BB 0.38 or newer. For selectable footer quotas, install
-this fork from Git.
-
-```sh
-bb plugin install git:https://github.com/skywinder/bb-plugins.git@main --subdirectory plugins/usage-tracker
-```
-
-If the store version is already installed, back up its settings and data first.
-BB can require removal when switching sources, which deletes plugin data.
-
-The upstream tracking release is also available via Git.
+Usage Tracker requires BB 0.38 or newer. Install its tracking Git release.
 
 ```sh
 bb plugin install git:https://github.com/MateoCerquetella/bb-plugins.git@^0.1.17 --subdirectory plugins/usage-tracker --tag-prefix usage-tracker/

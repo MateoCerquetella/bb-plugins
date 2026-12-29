@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (skywinder fork)
+## Unreleased
 
 - Keep native BB actions accessible and label the default summary average.
 - Add optional, persistent footer readings for individual account windows.

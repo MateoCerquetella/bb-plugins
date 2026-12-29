@@ -945,15 +945,21 @@ function quotaPicker(
       else draft.delete(key);
       update();
     });
-    const copy = element("span");
+    const copy = element("span", "usage-tracker-sidebar__quota-copy");
     const account = choice?.accountLabel ?? quota.account.replace(/^(email|id):/u, "");
+    const provider = element("strong");
+    const mark = element("span", "usage-tracker-sidebar__summary-mark");
+    mark.dataset.provider = quota.providerId;
+    mark.append(providerGlyph(quota.providerId));
+    provider.append(mark, emptyProvider(quota.providerId).name);
     copy.append(
-      element("strong", undefined, emptyProvider(quota.providerId).name),
+      provider,
       element("span", undefined, quotaLabel(quota)),
     );
     if (account) copy.append(element("small", undefined, account));
     row.append(check, copy, element("span", undefined,
-      choice ? `${formatUsedPercent(choice.usedPercent)}%` : "Unavailable"));
+      choice ? `${formatUsedPercent(choice.usedPercent)}%` : "—"));
+    if (!choice) check.setAttribute("aria-label", quotaTitle(quota) + " · Unavailable");
     list.append(row);
   }
   const footer = element("div", "usage-tracker-sidebar__quota-actions");

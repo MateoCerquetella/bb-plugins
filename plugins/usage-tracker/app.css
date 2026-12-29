@@ -955,9 +955,20 @@
   border-top: 1px solid var(--usage-sidebar-line);
 }
 
-.usage-tracker-sidebar__quota-option > span:first-of-type {
+.usage-tracker-sidebar__quota-copy {
   display: grid;
+  gap: 0.125rem;
   overflow-wrap: anywhere;
+}
+
+.usage-tracker-sidebar__quota-copy > strong {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.usage-tracker-sidebar__quota-option:has(:checked) {
+  background-color: color-mix(in srgb, var(--usage-sidebar-text) 5%, transparent);
 }
 
 .usage-tracker-sidebar__quota-option small {
