@@ -87,7 +87,7 @@ export async function loadUsageSnapshot(
   const [hosts, overridden, pooled, routedAccounts] = await Promise.all([
     connectedHosts(sdk),
     overrides,
-    plugins === undefined ? null : loadPooledAccounts({ plugins }),
+    plugins === undefined ? null : loadPooledAccounts({ plugins }, { includeAllResources: true }),
     poolAccounts,
   ]);
   const readings = await Promise.all(

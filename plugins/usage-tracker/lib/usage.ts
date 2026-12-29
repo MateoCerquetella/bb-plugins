@@ -117,6 +117,8 @@ export interface ProviderUsage {
    * windows and `accountEmail` are the current routed account.
    */
   accounts?: PooledAccountUsage[];
+  /** Only present when the overview has collapsed multiple resources by email. */
+  quotaResources?: PooledAccountUsage[];
   currentAccountId?: string;
   defaultAccountId?: string;
   selectableAccountIds?: string[];

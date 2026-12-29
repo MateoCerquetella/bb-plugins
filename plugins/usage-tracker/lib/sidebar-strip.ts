@@ -887,8 +887,24 @@ function overviewCard(
 
 const PICKER_ID = "usage-tracker-sidebar-quotas";
 
+function savedAccountLabel(account: string): string {
+  if (/^(email|id):/u.test(account)) return account.slice(account.indexOf(":") + 1);
+  if (account.startsWith("resource:")) {
+    try {
+      const value: unknown = JSON.parse(account.slice("resource:".length));
+      if (Array.isArray(value) && typeof value[0] === "string") {
+        const email = typeof value[1] === "string" ? value[1] : null;
+        return [email, `ID ${value[0]}`].filter(Boolean).join(" · ");
+      }
+    } catch {
+      // An unreadable selection can still be removed from the picker.
+    }
+  }
+  return "Unidentified account";
+}
+
 function quotaTitle(quota: FooterQuota, choice?: QuotaChoice): string {
-  const account = choice?.accountLabel ?? quota.account.replace(/^(email|id):/u, "");
+  const account = choice?.accountLabel ?? savedAccountLabel(quota.account);
   return [emptyProvider(quota.providerId).name, account, quotaLabel(quota)]
     .filter(Boolean).join(" · ");
 }
@@ -929,7 +945,7 @@ function quotaPicker(
   const options = new Map(Array.from(choices, ([key, choice]) => [key, choice.quota]));
   for (const [key, quota] of draft) options.set(key, quota);
   if (!choices.size) {
-    list.append(element("p", "usage-tracker-sidebar__message", "No live quotas available."));
+    list.append(element("p", "usage-tracker-sidebar__message", "No live quotas with an account ID or email."));
   }
   for (const [key, quota] of options) {
     const choice = choices.get(key);
@@ -946,7 +962,7 @@ function quotaPicker(
       update();
     });
     const copy = element("span", "usage-tracker-sidebar__quota-copy");
-    const account = choice?.accountLabel ?? quota.account.replace(/^(email|id):/u, "");
+    const account = choice?.accountLabel ?? savedAccountLabel(quota.account);
     const provider = element("strong");
     const mark = element("span", "usage-tracker-sidebar__summary-mark");
     mark.dataset.provider = quota.providerId;

@@ -42,8 +42,8 @@ opens all accounts and **Use default** restores the original compact display.
 The picker lists live windows for enabled providers. A model-specific limit
 appears only when the adapter reports it. A general Claude Code limit covers
 the account. A missing selection shows **—** until the exact window returns.
-For accounts without an email the plugin uses the reported account ID when
-available. A single anonymous provider can only be tracked by provider.
+Resource selections include the resource ID and the login when available.
+Windows with neither an account ID nor an email cannot be pinned safely.
 
 <p align="center">
   <img src="../../docs/media/usage-tracker-quotas-normal.png" width="271" alt="Pinned Claude Code and Codex quotas beside both native actions" />

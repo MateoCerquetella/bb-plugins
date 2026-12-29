@@ -30,7 +30,7 @@ test("lists only reported windows, retaining zero and distinguishing model scope
 test("normalizing raw adapter data keeps explicit model scope", () => {
   const { providers } = normalizeUsage({
     "claude-code": {
-      status: "ok", planLabel: null, accountEmail: null,
+      status: "ok", planLabel: null, accountEmail: "account@example.org",
       windows: [{ label: "Weekly", usedPercent: 15, model: "Opus", resetsAt: null }],
     },
   }, { id: null, name: null });
@@ -51,8 +51,9 @@ test("bindings survive resets and reordering but never change accounts or provid
         observedAt: null, windows: [opus, updated] },
     ],
   };
-  assert.equal(choices(pooled).get(key)?.usedPercent, 45);
-  assert.equal(choices({ ...pooled, accounts: pooled.accounts.slice(0, 1) }).has(key), false);
+  const resourceKey = [...choices(pooled)].find(([, choice]) => choice.usedPercent === 45)![0];
+  assert.equal(choices({ ...pooled, accounts: [...pooled.accounts].reverse() }).get(resourceKey)?.usedPercent, 45);
+  assert.equal(choices({ ...pooled, accounts: pooled.accounts.slice(0, 1) }).has(resourceKey), false);
 });
 
 test("anonymous accounts bind to their resource instead of the current default", () => {
@@ -69,4 +70,19 @@ test("unavailable, disabled and ambiguous windows never supply a pinned reading"
   assert.equal(choices({ ...claude, status: "expired" }).size, 0);
   assert.equal(choices({ ...claude, windows: [weekly, weekly] }).size, 0);
   assert.equal(choices({ ...claude, windows: [{ ...weekly, usedPercent: NaN }] }).size, 0);
+});
+
+test("same login on different resources never inherits a pin", () => {
+  const accounts = ["a", "b"].map((id) => ({
+    ...claude, id, label: "Shared", observedAt: null, windows: [weekly],
+  }));
+  const all = choices({ ...claude, accounts });
+  assert.equal(all.size, 2);
+  const [key] = all.keys();
+  assert.equal(choices({ ...claude, accounts: [accounts[1]] }).has(key), false);
+  assert.equal(choices({ ...claude, accounts: [{ ...accounts[0], accountEmail: "new@example.org" }] }).has(key), false);
+  const anonymous = accounts.map((row) => ({ ...row, accountEmail: null }));
+  const labels = [...choices({ ...claude, accounts: anonymous }).values()].map((row) => row.accountLabel);
+  assert.deepEqual(labels, ["Shared · Pro · ID a", "Shared · Pro · ID b"]);
+  assert.equal(choices({ ...claude, accountEmail: null }).size, 0);
 });

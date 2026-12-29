@@ -41,15 +41,26 @@ export function quotaChoices(
   for (const providerId of enabled) {
     const provider = providers.find((row) => row.id === providerId);
     if (!provider) continue;
-    const accounts = provider.accounts?.length ? provider.accounts : [provider];
+    const resources = provider.quotaResources ?? provider.accounts;
+    const accounts = resources?.length ? resources : [provider];
     for (const row of accounts) {
       if (row.status !== "ok") continue;
       const email = row.accountEmail?.trim().toLowerCase();
-      const account = email ? `email:${email}` : "label" in row ? `id:${row.id}` : "default";
-      const accountLabel = [row.accountEmail || ("label" in row ? row.label : null), row.planLabel]
-        .filter(Boolean).join(" · ");
+      // A machine or pool resource may change logins. Conversely, several
+      // resources may use the same email. Bind both whenever we have them.
+      const resource = "label" in row ? row.id : provider.currentAccountId;
+      if (!resource && !email) continue;
+      const account = resource
+        ? `resource:${JSON.stringify([resource, email ?? null])}`
+        : `email:${email}`;
+      if (account.length > 512) continue;
+      const accountLabel = [
+        row.accountEmail || ("label" in row ? row.label : null), row.planLabel,
+        resource && `ID ${resource}`,
+      ].filter(Boolean).join(" · ");
       for (const window of row.windows) {
-        if (!window.label.trim() || !Number.isFinite(window.usedPercent)) continue;
+        if (!window.label.trim() || window.label.length > 256 ||
+          (window.model?.length ?? 0) > 256 || !Number.isFinite(window.usedPercent)) continue;
         const quota: FooterQuota = {
           providerId, account, kind: window.kind ?? "custom",
           label: window.label, model: window.model || null,

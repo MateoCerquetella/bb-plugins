@@ -884,15 +884,9 @@
   outline-offset: -2px;
 }
 
-/* Snap to two whole readings even when their digit counts differ. */
-.usage-tracker-sidebar__strip[data-scroll] {
+/* Keep every button at its intrinsic width and snap between whole pairs. */
+.usage-tracker-sidebar[data-pinned] .usage-tracker-sidebar__strip[data-scroll] {
   scroll-snap-type: x mandatory;
-}
-
-.usage-tracker-sidebar__strip[data-scroll] .usage-tracker-sidebar__provider {
-  flex-basis: calc((100% - 0.1875rem) / 2);
-  justify-content: center;
-  padding-inline: 0;
 }
 
 .usage-tracker-sidebar .usage-tracker-sidebar__quota-action {

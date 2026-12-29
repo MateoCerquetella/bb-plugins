@@ -107,6 +107,7 @@ const providerSchema = z
     balance: providerBalanceSchema.optional(),
     resetCredits: resetCreditsSchema.nullable().optional(),
     accounts: z.array(pooledAccountSchema).optional(),
+    quotaResources: z.array(pooledAccountSchema).optional(),
     currentAccountId: z.string().optional(),
     defaultAccountId: z.string().optional(),
     selectableAccountIds: z.array(z.string()).optional(),
