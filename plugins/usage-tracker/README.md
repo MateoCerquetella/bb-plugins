@@ -31,6 +31,20 @@ and, when a topped-up budget is configured, the share already used.
   <img src="./assets/usage-tracker-codex-details.png" width="610" alt="Expanded Codex weekly usage and reset availability" />
 </p>
 
+## Choose footer quotas
+
+Open the usage summary or a provider's details and click **Footer quotas**.
+Check the account windows you want, then **Save**. The strip shows a provider
+icon and percentage used for each choice, in selection order. Click a pair to
+inspect or edit it. Scroll horizontally or use Tab for longer lists. **Overview**
+opens all accounts and **Use default** restores the original compact display.
+
+The picker lists live windows for enabled providers. A model-specific limit
+appears only when the adapter reports it. A general Claude Code limit covers
+the account. A missing selection shows **—** until the exact window returns.
+For accounts without an email the plugin uses the reported account ID when
+available. A single anonymous provider can only be tracked by provider.
+
 ## Features
 
 - Shows Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, and DeepSeek usage in BB's sidebar footer.
@@ -76,7 +90,17 @@ The configurable Compact limit was contributed by
 
 ## Install
 
-Usage Tracker requires BB 0.38 or newer. Install its tracking Git release:
+Usage Tracker requires BB 0.38 or newer. For selectable footer quotas, install
+this fork from Git.
+
+```sh
+bb plugin install git:https://github.com/skywinder/bb-plugins.git@main --subdirectory plugins/usage-tracker
+```
+
+If the store version is already installed, back up its settings and data first.
+BB can require removal when switching sources, which deletes plugin data.
+
+The upstream tracking release is also available via Git.
 
 ```sh
 bb plugin install git:https://github.com/MateoCerquetella/bb-plugins.git@^0.1.17 --subdirectory plugins/usage-tracker --tag-prefix usage-tracker/
@@ -199,9 +223,11 @@ it reads that macOS Keychain item with `security` and sends its Claude Code
 access token only to Anthropic's usage endpoint; it only accepts
 `Claude Code-credentials` service names. It sends refresh tokens only to
 Anthropic's OAuth endpoint and stores refreshed credentials in that same
-Keychain item, never in plugin storage. Its only persistent browser data is the last successful usage
-snapshot in local storage, used to keep useful values visible during a
-temporary provider or network failure.
+Keychain item, never in plugin storage. The optional footer selection stores
+provider, account email or ID, window kind, label and model in BB's plugin
+storage, shared by clients of this BB server. Using the default clears it.
+The browser caches display preferences and the last successful usage snapshot
+for the ordinary compact display. Pinned readings use the latest response.
 
 Usage Tracker runs as a trusted BB frontend content script. Install plugins
 only from sources you trust.

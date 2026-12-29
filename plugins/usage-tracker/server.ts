@@ -1,5 +1,6 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { MAX_FOOTER_QUOTAS, quotaKey } from "./lib/footer-quotas.ts";
 import {
   consumeCodexRateLimitResetCredit,
   readCodexAccountEmail,
@@ -27,6 +28,18 @@ import {
   normalizeCompactLimitOption,
   SIDEBAR_PROVIDER_IDS,
 } from "./lib/preferences.ts";
+
+const FOOTER_QUOTAS_KEY = "footer-quotas-v1";
+const footerQuotasSchema = z.array(z.object({
+  providerId: z.enum(SIDEBAR_PROVIDER_IDS),
+  account: z.string().min(1).max(512),
+  kind: z.enum(["five-hour", "daily", "weekly", "custom"]),
+  label: z.string().min(1).max(256),
+  model: z.string().min(1).max(256).nullable(),
+}).strict()).max(MAX_FOOTER_QUOTAS).refine(
+  (quotas) => new Set(quotas.map(quotaKey)).size === quotas.length,
+  "Duplicate footer quota",
+);
 
 const costSchema = z
   .object({
@@ -134,8 +147,13 @@ export const usageRpcContract = defineRpcContract({
       .object({
         enabledProviderIds: z.array(z.enum(SIDEBAR_PROVIDER_IDS)),
         compactLimit: z.enum(COMPACT_LIMIT_OPTIONS),
+        footerQuotas: footerQuotasSchema,
       })
       .strict(),
+  },
+  setFooterQuotas: {
+    input: footerQuotasSchema,
+    output: z.literal(true),
   },
   threadBinding: {
     input: z.object({ threadId: z.string().min(1).max(128) }).strict(),
@@ -264,10 +282,17 @@ export default function plugin(bb: BbPluginApi) {
   bb.rpc.register(usageRpcContract, {
     async getPreferences() {
       const preferences = await settings.get();
+      const stored = footerQuotasSchema.safeParse(await bb.storage.kv.get(FOOTER_QUOTAS_KEY));
       return {
         enabledProviderIds: enabledSidebarProviderIds(preferences),
         compactLimit: normalizeCompactLimitOption(preferences.compactLimit),
+        footerQuotas: stored.success ? stored.data : [],
       };
+    },
+    async setFooterQuotas(quotas) {
+      if (quotas.length === 0) await bb.storage.kv.delete(FOOTER_QUOTAS_KEY);
+      else await bb.storage.kv.set(FOOTER_QUOTAS_KEY, quotas);
+      return true as const;
     },
     async threadBinding({ threadId }) {
       // Older Poolers only expose provider-wide usage. Never infer a thread

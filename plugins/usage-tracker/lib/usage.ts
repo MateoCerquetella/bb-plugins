@@ -35,6 +35,7 @@ export interface UsageResetCredits {
 }
 
 export interface RawUsageWindow {
+  model?: string | null;
   label: string;
   usedPercent: number;
   resetsAt: string | null;
@@ -383,6 +384,7 @@ function normalizeProvider(
     planLabel: usage.planLabel,
     message: null,
     windows: usage.windows.map((window) => ({
+      ...(window.model ? { model: window.model } : {}),
       label: window.label,
       usedPercent: finiteNumber(window.usedPercent, "usedPercent"),
       barPercent: clampPercent(window.usedPercent),
