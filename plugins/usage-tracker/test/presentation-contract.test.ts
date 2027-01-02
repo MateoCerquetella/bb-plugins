@@ -35,6 +35,8 @@ test("summarizes larger provider sets and exposes the complete overview", () => 
   );
   assert.match(source, /const pooled = provider\.currentAccountId !== undefined/u);
   assert.match(source, /average across/u);
+  assert.match(source, /`Avg \$\{primaryReading\}`/u);
+  assert.match(source, /if \(resetTotal > 0\)/u);
   assert.match(source, /without usage data/u);
   assert.match(source, /`\+\$\{resetTotal\}`/u);
   assert.match(source, /Agent usage overview/u);

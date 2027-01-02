@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keep native BB actions accessible and label the default summary average.
+- Add optional, persistent footer readings for individual account windows.
+
 ## 0.1.17 - 2026-10-30
 
 - Average the selected limit percentage across enabled providers with available

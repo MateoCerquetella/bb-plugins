@@ -31,14 +31,37 @@ and, when a topped-up budget is configured, the share already used.
   <img src="./assets/usage-tracker-codex-details.png" width="610" alt="Expanded Codex weekly usage and reset availability" />
 </p>
 
+## Choose footer quotas
+
+Open the usage summary or a provider's details and click **Footer quotas**.
+Check the account windows you want, then **Save**. The strip shows a provider
+icon and percentage used for each choice, in selection order. Click a pair to
+inspect or edit it. Scroll horizontally or use Tab for longer lists. **Overview**
+opens all accounts and **Use default** restores the original compact display.
+
+The picker lists live windows for enabled providers. A model-specific limit
+appears only when the adapter reports it. A general Claude Code limit covers
+the account. A missing selection shows **—** until the exact window returns.
+Resource selections include the resource ID and the login when available.
+Windows with neither an account ID nor an email cannot be pinned safely.
+
+<p align="center">
+  <img src="../../docs/media/usage-tracker-quotas-normal.png" width="271" alt="Pinned Claude Code and Codex quotas beside both native actions" />
+  <br />
+  <img src="../../docs/media/usage-tracker-quotas-picker.png" width="255" alt="Quota choices with provider icons and illustrative account windows" />
+</p>
+
+The screenshots use example data. Available models depend on your provider.
+
 ## Features
 
 - Shows Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, and DeepSeek usage in BB's sidebar footer.
 - Lets you show or hide every provider independently; the strip compacts for
   one or two providers and averages the selected usage percentages across all
   enabled providers with usage data. Zero-use providers count in the average;
-  providers without a reading are shown separately. It disappears when every
-  provider is disabled.
+  providers without a reading are shown separately. The compact summary labels
+  a multi-account average as `Avg` and only shows a reset badge when resets are
+  available. The strip disappears when every provider is disabled.
 - Opens the summary into a complete provider overview; select any overview row
   to drill into that provider's existing limit details.
 - Colors usage yellow from 80% and red from 95% in both compact and expanded
@@ -75,7 +98,7 @@ The configurable Compact limit was contributed by
 
 ## Install
 
-Usage Tracker requires BB 0.38 or newer. Install its tracking Git release:
+Usage Tracker requires BB 0.38 or newer. Install its tracking Git release.
 
 ```sh
 bb plugin install git:https://github.com/MateoCerquetella/bb-plugins.git@^0.1.17 --subdirectory plugins/usage-tracker --tag-prefix usage-tracker/
@@ -198,9 +221,11 @@ it reads that macOS Keychain item with `security` and sends its Claude Code
 access token only to Anthropic's usage endpoint; it only accepts
 `Claude Code-credentials` service names. It sends refresh tokens only to
 Anthropic's OAuth endpoint and stores refreshed credentials in that same
-Keychain item, never in plugin storage. Its only persistent browser data is the last successful usage
-snapshot in local storage, used to keep useful values visible during a
-temporary provider or network failure.
+Keychain item, never in plugin storage. The optional footer selection stores
+provider, account email or ID, window kind, label and model in BB's plugin
+storage, shared by clients of this BB server. Using the default clears it.
+The browser caches display preferences and the last successful usage snapshot
+for the ordinary compact display. Pinned readings use the latest response.
 
 Usage Tracker runs as a trusted BB frontend content script. Install plugins
 only from sources you trust.

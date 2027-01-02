@@ -306,6 +306,11 @@ test("dedupes pooled accounts that share an email, keeping the newest reading", 
     pooled?.get("claudeCode")?.map((account) => account.usage.id),
     ["z"],
   );
+  const all = await loadPooledAccounts(sdk, { includeAllResources: true });
+  const merged = applyPooledAccounts(normalizeUsage({}, { id: null, name: null }), all);
+  const provider = merged.providers.find((row) => row.id === "claudeCode")!;
+  assert.deepEqual(provider.accounts?.map((row) => row.id), ["z"]);
+  assert.deepEqual(provider.quotaResources?.map((row) => row.id), ["a", "z"]);
 });
 
 test("single pooled accounts preserve reported credit amounts", async () => {

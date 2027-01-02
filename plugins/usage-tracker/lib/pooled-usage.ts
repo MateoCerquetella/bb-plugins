@@ -190,6 +190,7 @@ export function pooledAccountFromResource(
  */
 export async function loadPooledAccounts(
   sdk: PoolRpcSdk,
+  options: { includeAllResources?: boolean } = {},
 ): Promise<PooledAccountsByProvider | null> {
   let list: PoolResourceList;
   try {
@@ -233,17 +234,20 @@ export async function loadPooledAccounts(
     accounts.push(pooledAccountFromResource(resource, results[index]!));
     byProvider.set(providerId, accounts);
   });
-  for (const [providerId, accounts] of byProvider) {
-    byProvider.set(
-      providerId,
-      dedupeByAccountEmail(accounts, ({ usage }) => ({
-        email: usage.accountEmail,
-        ok: usage.status === "ok",
-        freshness: Date.parse(usage.observedAt ?? "") || 0,
-      })),
-    );
+  if (!options.includeAllResources) {
+    for (const [providerId, accounts] of byProvider) {
+      byProvider.set(providerId, distinctSubscriptions(accounts));
+    }
   }
   return byProvider;
+}
+
+function distinctSubscriptions(accounts: PooledAccount[]): PooledAccount[] {
+  return dedupeByAccountEmail(accounts, ({ usage }) => ({
+    email: usage.accountEmail,
+    ok: usage.status === "ok",
+    freshness: Date.parse(usage.observedAt ?? "") || 0,
+  }));
 }
 
 function windowKey(window: PoolWindow): string {
@@ -376,13 +380,15 @@ export function applyPooledAccounts(
     ...snapshot,
     providers: snapshot.providers.map((provider) => {
       const accounts = pooled.get(provider.id);
-      return accounts === undefined || accounts.length === 0
-        ? provider
-        : pooledProviderUsage(
-            provider,
-            accounts,
-            preferredAccountIds[provider.id],
-          );
+      if (!accounts?.length) return provider;
+      // Preserve the existing aggregate, routing and overview semantics. Only
+      // the explicit picker needs the individual resources behind a login.
+      const distinct = distinctSubscriptions(accounts);
+      const result = pooledProviderUsage(provider, distinct, preferredAccountIds[provider.id]);
+      if (distinct.length !== accounts.length) {
+        result.quotaResources = accounts.map((account) => account.usage);
+      }
+      return result;
     }),
   };
 }

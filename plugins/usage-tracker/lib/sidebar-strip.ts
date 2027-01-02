@@ -1,3 +1,11 @@
+import {
+  MAX_FOOTER_QUOTAS,
+  quotaChoices,
+  quotaKey,
+  quotaLabel,
+  type FooterQuota,
+  type QuotaChoice,
+} from "./footer-quotas.ts";
 import { forThread, type ThreadBinding } from "./sidebar-usage.ts";
 import {
   formatCost,
@@ -51,6 +59,7 @@ interface RpcEnvelope<T> {
 
 interface PreferencesResult {
   enabledProviderIds: SidebarProviderId[];
+  footerQuotas?: FooterQuota[];
   compactLimit: CompactLimitOption;
 }
 
@@ -81,10 +90,12 @@ type ResetConsumptionOutcome =
   | "confirmation-invalid"
   | "confirmation-expired";
 
-type ResetRpcMethod = "prepareReset" | "consumeReset";
+type UsageRpcMethod = "setFooterQuotas" | "prepareReset" | "consumeReset";
 
 type SidebarFocusTarget =
   | { kind: "provider"; providerId: SidebarProviderId }
+  | { kind: "pin"; key: string }
+  | { kind: "checkbox"; key: string }
   | { kind: "summary" }
   | { kind: "close" }
   | { kind: "windows" }
@@ -103,8 +114,8 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-async function callResetRpc<T>(
-  method: ResetRpcMethod,
+async function callUsageRpc<T>(
+  method: UsageRpcMethod,
   body: unknown,
   signal: AbortSignal,
 ): Promise<T> {
@@ -247,6 +258,9 @@ function detailsId(providerId: string): string {
 function activeSidebarFocusTarget(root: HTMLElement): SidebarFocusTarget {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement) || !root.contains(active)) return null;
+  if (active.dataset.quota) {
+    return { kind: active instanceof HTMLInputElement ? "checkbox" : "pin", key: active.dataset.quota };
+  }
   if (active.classList.contains("usage-tracker-sidebar__close")) {
     return { kind: "close" };
   }
@@ -274,6 +288,16 @@ function focusSidebarTarget(
 ): boolean {
   let element: HTMLElement | null;
   switch (target.kind) {
+    case "pin":
+    case "checkbox": {
+      const candidates = root.querySelectorAll<HTMLElement>(
+        target.kind === "pin" ? "button[data-quota]" : "input[data-quota]",
+      );
+      element = Array.from(candidates).find((node) => node.dataset.quota === target.key)
+        ?? candidates[0] ?? root.querySelector(".usage-tracker-sidebar__close");
+      element?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      break;
+    }
     case "provider":
       element =
         Array.from(
@@ -861,6 +885,122 @@ function overviewCard(
   return card;
 }
 
+const PICKER_ID = "usage-tracker-sidebar-quotas";
+
+function savedAccountLabel(account: string): string {
+  if (/^(email|id):/u.test(account)) return account.slice(account.indexOf(":") + 1);
+  if (account.startsWith("resource:")) {
+    try {
+      const value: unknown = JSON.parse(account.slice("resource:".length));
+      if (Array.isArray(value) && typeof value[0] === "string") {
+        const email = typeof value[1] === "string" ? value[1] : null;
+        return [email, `ID ${value[0]}`].filter(Boolean).join(" · ");
+      }
+    } catch {
+      // An unreadable selection can still be removed from the picker.
+    }
+  }
+  return "Unidentified account";
+}
+
+function quotaTitle(quota: FooterQuota, choice?: QuotaChoice): string {
+  const account = choice?.accountLabel ?? savedAccountLabel(quota.account);
+  return [emptyProvider(quota.providerId).name, account, quotaLabel(quota)]
+    .filter(Boolean).join(" · ");
+}
+
+function quotaAction(text: string, action: () => void): HTMLButtonElement {
+  const button = element("button", "usage-tracker-sidebar__quota-action", text);
+  button.type = "button";
+  button.addEventListener("click", action);
+  return button;
+}
+
+function quotaPicker(
+  choices: Map<string, QuotaChoice>,
+  draft: Map<string, FooterQuota>,
+  refresh: HTMLButtonElement,
+  saving: boolean,
+  error: string | null,
+  close: () => void,
+  overview: () => void,
+  save: (quotas: FooterQuota[]) => void,
+): HTMLDivElement {
+  const card = element("div", "usage-tracker-sidebar__details usage-tracker-sidebar__picker");
+  card.id = PICKER_ID;
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-label", "Footer quotas");
+  const header = element("div", "usage-tracker-sidebar__details-header");
+  const actions = element("div", "usage-tracker-sidebar__details-actions");
+  const cancel = element("button", "usage-tracker-sidebar__close");
+  cancel.type = "button";
+  cancel.setAttribute("aria-label", "Close footer quotas");
+  cancel.append(closeGlyph());
+  cancel.addEventListener("click", close);
+  actions.append(refresh, cancel);
+  header.append(element("strong", undefined, "Footer quotas"), actions);
+  card.append(header);
+
+  const list = element("div", "usage-tracker-sidebar__overview-list");
+  const options = new Map(Array.from(choices, ([key, choice]) => [key, choice.quota]));
+  for (const [key, quota] of draft) options.set(key, quota);
+  if (!choices.size) {
+    list.append(element("p", "usage-tracker-sidebar__message", "No live quotas with an account ID or email."));
+  }
+  for (const [key, quota] of options) {
+    const choice = choices.get(key);
+    const row = element("label", "usage-tracker-sidebar__quota-option");
+    const check = element("input");
+    check.type = "checkbox";
+    check.checked = draft.has(key);
+    check.disabled = saving;
+    check.dataset.quota = key;
+    check.setAttribute("aria-label", quotaTitle(quota, choice));
+    check.addEventListener("change", () => {
+      if (check.checked) draft.set(key, quota);
+      else draft.delete(key);
+      update();
+    });
+    const copy = element("span", "usage-tracker-sidebar__quota-copy");
+    const account = choice?.accountLabel ?? savedAccountLabel(quota.account);
+    const provider = element("strong");
+    const mark = element("span", "usage-tracker-sidebar__summary-mark");
+    mark.dataset.provider = quota.providerId;
+    mark.append(providerGlyph(quota.providerId));
+    provider.append(mark, emptyProvider(quota.providerId).name);
+    copy.append(
+      provider,
+      element("span", undefined, quotaLabel(quota)),
+    );
+    if (account) copy.append(element("small", undefined, account));
+    row.append(check, copy, element("span", undefined,
+      choice ? `${formatUsedPercent(choice.usedPercent)}%` : "—"));
+    if (!choice) check.setAttribute("aria-label", quotaTitle(quota) + " · Unavailable");
+    list.append(row);
+  }
+  const footer = element("div", "usage-tracker-sidebar__quota-actions");
+  const reset = quotaAction("Use default", () => save([]));
+  const apply = quotaAction("Save", () => save([...draft.values()]));
+  const more = quotaAction("Overview", overview);
+  reset.disabled = more.disabled = saving;
+  const update = () => {
+    apply.disabled = saving || draft.size === 0;
+    for (const input of Array.from(list.querySelectorAll("input"))) {
+      input.disabled = saving || (!input.checked && draft.size >= MAX_FOOTER_QUOTAS);
+    }
+  };
+  update();
+  footer.append(more, reset, apply);
+  card.append(list);
+  if (error) {
+    const message = element("p", "usage-tracker-sidebar__message", error);
+    message.setAttribute("role", "alert");
+    card.append(message);
+  }
+  card.append(footer);
+  return card;
+}
+
 function visibleSidebarFooterMenu(): HTMLElement | null {
   const footers = Array.from(
     document.querySelectorAll<HTMLElement>('[data-sidebar="footer"]'),
@@ -881,6 +1021,12 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
   let selectedProviderId: SidebarProviderId | null = null;
   let selectedRowName: string | null = null;
   let isOverviewOpen = false;
+  let footerQuotas: FooterQuota[] = [];
+  let draft: Map<string, FooterQuota> | null = null;
+  let activePin = "";
+  let saving = false;
+  let saveError: string | null = null;
+  let preferenceRevision = 0;
   let isLoading = false;
   let refreshQueued = false;
   let isLoadingPreferences = false;
@@ -1022,7 +1168,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     signal.addEventListener("abort", abortRequest, { once: true });
 
     try {
-      const result = await callResetRpc<ResetPrepareResult>(
+      const result = await callUsageRpc<ResetPrepareResult>(
         "prepareReset",
         null,
         controller.signal,
@@ -1102,7 +1248,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     signal.addEventListener("abort", abortRequest, { once: true });
 
     try {
-      const result = await callResetRpc<{ outcome: ResetConsumptionOutcome }>(
+      const result = await callUsageRpc<{ outcome: ResetConsumptionOutcome }>(
         "consumeReset",
         { confirmationToken },
         controller.signal,
@@ -1167,10 +1313,57 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     }
   }
 
+  const visiblePins = () => footerQuotas.filter((quota) => enabledProviderIds.includes(quota.providerId));
+
+  const returnFocus = (): SidebarFocusTarget => visiblePins().length
+    ? { kind: "pin", key: activePin }
+    : enabledProviderIds.length > 2 ? { kind: "summary" }
+    : { kind: "provider", providerId: enabledProviderIds[0]! };
+
+  const openPicker = (key = "") => {
+    if (isConsumingReset || saving) return;
+    activePin = key;
+    draft ??= new Map(footerQuotas.map((quota) => [quotaKey(quota), quota]));
+    saveError = null;
+    selectedProviderId = null;
+    isOverviewOpen = false;
+    resetConfirmation = null;
+    resetMessage = null;
+    requestedFocus = key ? { kind: "checkbox", key } : { kind: "close" };
+    render();
+  };
+
+  const closePicker = () => {
+    draft = null;
+    requestedFocus = returnFocus();
+    render();
+  };
+
+  const saveQuotas = async (quotas: FooterQuota[]) => {
+    if (saving) return;
+    saving = true;
+    saveError = null;
+    preferenceRevision++;
+    render();
+    try {
+      await callUsageRpc<true>("setFooterQuotas", quotas, signal);
+      footerQuotas = quotas;
+      if (draft) requestedFocus = returnFocus();
+      draft = null;
+    } catch {
+      saveError = "Could not save footer quotas. Try again.";
+    } finally {
+      saving = false;
+      if (!disposed) render();
+    }
+  };
+
   const render = (): void => {
     if (root === null) return;
     const focusTarget = requestedFocus ?? activeSidebarFocusTarget(root);
     requestedFocus = null;
+    const previousPickerScroll = root.querySelector(".usage-tracker-sidebar__picker .usage-tracker-sidebar__overview-list")?.scrollTop ?? 0;
+    const previousStripScroll = root.querySelector(".usage-tracker-sidebar__strip")?.scrollLeft ?? 0;
     const previousDialog = root.querySelector<HTMLElement>(
       ".usage-tracker-sidebar__details",
     );
@@ -1190,10 +1383,22 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       return;
     }
     const items = overviewItems();
+    const pins = visiblePins();
+    const choices = quotaChoices(lastError ? [] : currentSnapshot?.providers ?? [], enabledProviderIds);
+    root.toggleAttribute("data-summary", items.length > 2 || pins.length > 0);
+    root.toggleAttribute("data-pinned", pins.length > 0);
     const accountRows = accountItems(items);
-    const content: Node[] = [];
+    const content: HTMLElement[] = [];
 
-    if (selectedProviderId !== null) {
+    if (draft) {
+      content.push(quotaPicker(choices, draft, refreshButton(), saving, saveError,
+        closePicker, () => {
+          draft = null;
+          isOverviewOpen = true;
+          requestedFocus = { kind: "close" };
+          render();
+        }, (quotas) => void saveQuotas(quotas)));
+    } else if (selectedProviderId !== null) {
       const providerId = selectedProviderId;
       content.push(
         detailsCard(
@@ -1226,14 +1431,14 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           },
         ),
       );
-    } else if (isOverviewOpen && items.length > 2) {
+    } else if (isOverviewOpen) {
       content.push(
         overviewCard(
           accountRows.filter((item) => item.selection.window !== null || item.provider.balance !== undefined),
           compactLimit,
           () => {
             isOverviewOpen = false;
-            requestedFocus = { kind: "summary" };
+            requestedFocus = returnFocus();
             render();
           },
           (item) => {
@@ -1249,25 +1454,61 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       );
     }
 
+    if (!draft && content[0]) {
+      content[0].append(quotaAction("Footer quotas", () => openPicker()));
+    }
+
     const strip = element("div", "usage-tracker-sidebar__strip");
     strip.dataset.providerCount = String(enabledProviderIds.length);
     strip.setAttribute("role", "group");
     strip.setAttribute("aria-label", "Agent usage limits");
 
-    if (items.length > 2) {
+    if (pins.length) {
+      strip.toggleAttribute("data-scroll", pins.length > 2);
+      if (pins.length > 2) {
+        strip.setAttribute("aria-label", "Agent usage limits. Scroll or tab for more quotas.");
+      }
+      for (const quota of pins) {
+        const key = quotaKey(quota);
+        const choice = choices.get(key);
+        const reading = choice ? `${formatUsedPercent(choice.usedPercent)}%` : "—";
+        const button = element("button", "usage-tracker-sidebar__provider");
+        button.type = "button";
+        button.dataset.quota = key;
+        button.dataset.provider = quota.providerId;
+        button.dataset.level = usageLevel(choice?.usedPercent ?? null);
+        button.setAttribute("aria-haspopup", "dialog");
+        button.setAttribute("aria-controls", PICKER_ID);
+        button.setAttribute("aria-expanded", String(draft !== null && activePin === key));
+        button.title = `${quotaTitle(quota, choice)} · ${choice ? reading + " used" : "Unavailable"}`;
+        button.setAttribute("aria-label", button.title);
+        const mark = element("span", "usage-tracker-sidebar__mark");
+        mark.append(providerGlyph(quota.providerId));
+        button.append(mark, element("span", "usage-tracker-sidebar__reading", reading));
+        button.addEventListener("click", () => {
+          if (draft && activePin === key) closePicker();
+          else openPicker(key);
+        });
+        strip.append(button);
+      }
+    } else if (items.length > 2) {
       const average = averageProviderUsage(accountRows);
       const unavailableCount = accountRows.length - average.count;
       const resetTotal = totalResetCredits(accountRows.map((item) => item.provider));
-      const primarySummary =
+      const primaryReading =
         average.percent === null
-          ? "—%"
+          ? "Usage"
           : `${formatUsedPercent(average.percent)}%`;
+      const primarySummary = average.count > 1 ? `Avg ${primaryReading}` : primaryReading;
       const overviewIsVisible = isOverviewOpen && selectedProviderId === null;
       const action = overviewIsVisible ? "Close" : "Open";
+      const readingSource = average.count > 1
+        ? `average across ${average.names.join(" and ")}`
+        : `used by ${average.names[0]}`;
       const accessibleText =
         average.percent === null
           ? `Agent usage overview: no provider usage data available. ${action} usage overview.`
-          : `Agent usage overview: ${primarySummary} average across ${average.names.join(" and ")}; ${unavailableCount} provider${unavailableCount === 1 ? "" : "s"} without usage data; ${resetTotal} usage reset${resetTotal === 1 ? "" : "s"} available. ${action} usage overview.`;
+          : `Agent usage overview: ${primaryReading} ${readingSource}; ${unavailableCount} provider${unavailableCount === 1 ? "" : "s"} without usage data; ${resetTotal} usage reset${resetTotal === 1 ? "" : "s"} available. ${action} usage overview.`;
       const summary = element("button", "usage-tracker-sidebar__summary");
       summary.type = "button";
       summary.dataset.level = usageLevel(average.percent);
@@ -1278,11 +1519,11 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       summary.title = accessibleText;
 
       const mark = element("span", "usage-tracker-sidebar__summary-mark");
-      const contributors = accountRows.filter(
-        (item) => item.selection.window !== null,
-      );
-      if (contributors.length === 1) {
-        const providerId = contributors[0]!.provider.id as SidebarProviderId;
+      const contributor = average.count === 1 ? accountRows.find(
+        (item) => item.selection.window !== null && item.provider.balance === undefined,
+      ) : undefined;
+      if (contributor) {
+        const providerId = contributor.provider.id as SidebarProviderId;
         mark.dataset.provider = providerId;
         mark.append(providerGlyph(providerId));
       } else {
@@ -1295,13 +1536,12 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           "usage-tracker-sidebar__reading",
           isLoading && lastKnownSnapshot === null ? "…" : primarySummary,
         ),
-        element(
-          "span",
-          "usage-tracker-sidebar__summary-count",
-          `+${resetTotal}`,
-        ),
       );
+      if (resetTotal > 0) {
+        summary.append(element("span", "usage-tracker-sidebar__summary-count", `+${resetTotal}`));
+      }
       summary.addEventListener("click", () => {
+        if (draft) return closePicker();
         const cardOpen = selectedProviderId !== null || isOverviewOpen;
         if (cardOpen) {
           selectedProviderId = null;
@@ -1362,6 +1602,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
         button.append(reading);
         button.addEventListener("click", () => {
           if (isConsumingReset) return;
+          draft = null;
           isOverviewOpen = false;
           const isClosing = selectedProviderId === providerId;
           selectedProviderId = isClosing ? null : providerId;
@@ -1377,9 +1618,12 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       }
     }
 
-    strip.append(refreshButton());
+    if (!pins.length) strip.append(refreshButton());
     content.push(strip);
     root.replaceChildren(...content);
+    strip.scrollLeft = previousStripScroll;
+    const pickerList = root.querySelector(".usage-tracker-sidebar__picker .usage-tracker-sidebar__overview-list");
+    if (pickerList) pickerList.scrollTop = previousPickerScroll;
     const nextWindows = root.querySelector<HTMLElement>(
       ".usage-tracker-sidebar__windows",
     );
@@ -1460,7 +1704,8 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
   };
 
   const syncPreferences = async (): Promise<void> => {
-    if (isLoadingPreferences || disposed) return;
+    if (isLoadingPreferences || disposed || saving) return;
+    const revision = preferenceRevision;
     isLoadingPreferences = true;
     preferencesRequestController = new AbortController();
     const abortRequest = () => preferencesRequestController?.abort();
@@ -1480,6 +1725,8 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       const payload = (await response.json()) as RpcEnvelope<PreferencesResult>;
       if (!response.ok || !payload.ok || payload.result === undefined) return;
 
+      if (revision !== preferenceRevision) return;
+      const nextQuotas = payload.result.footerQuotas ?? [];
       const nextProviderIds = SIDEBAR_PROVIDER_IDS.filter((providerId) =>
         payload.result?.enabledProviderIds.includes(providerId),
       );
@@ -1490,6 +1737,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
         (providerId) => !enabledProviderIds.includes(providerId),
       );
       const changed =
+        JSON.stringify(nextQuotas) !== JSON.stringify(footerQuotas) ||
         nextCompactLimit !== compactLimit ||
         nextProviderIds.length !== enabledProviderIds.length ||
         nextProviderIds.some(
@@ -1497,9 +1745,10 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
         );
       if (!changed) return;
 
+      footerQuotas = nextQuotas;
       enabledProviderIds = nextProviderIds;
       compactLimit = nextCompactLimit;
-      if (enabledProviderIds.length <= 2) isOverviewOpen = false;
+      if (enabledProviderIds.length <= 2 && !visiblePins().length) isOverviewOpen = false;
       if (
         selectedProviderId !== null &&
         !enabledProviderIds.includes(selectedProviderId)
@@ -1560,11 +1809,12 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     "pointerdown",
     (event) => {
       if (
-        (selectedProviderId !== null || isOverviewOpen) &&
+        (draft !== null || selectedProviderId !== null || isOverviewOpen) &&
         root !== null &&
         event.target instanceof Node &&
         !root.contains(event.target)
       ) {
+        draft = null;
         selectedProviderId = null;
         isOverviewOpen = false;
         resetConfirmation = null;
@@ -1584,11 +1834,15 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           (active instanceof Node && root.contains(active)));
       if (
         event.key === "Escape" &&
-        (selectedProviderId !== null || isOverviewOpen) &&
+        (draft !== null || selectedProviderId !== null || isOverviewOpen) &&
         belongsToUsageTracker
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (draft) {
+          closePicker();
+          return;
+        }
         if (selectedProviderId !== null) {
           const providerId = selectedProviderId;
           selectedProviderId = null;
@@ -1597,7 +1851,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           requestedFocus = { kind: "provider", providerId };
         } else {
           isOverviewOpen = false;
-          requestedFocus = { kind: "summary" };
+          requestedFocus = returnFocus();
         }
         render();
       }

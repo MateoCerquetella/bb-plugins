@@ -49,27 +49,27 @@
   --usage-sidebar-width: 6.5rem;
 }
 
-.usage-tracker-sidebar:is(
-    [data-provider-count="3"],
-    [data-provider-count="4"]
-  ) {
-  --usage-sidebar-width: 7.25rem;
+.usage-tracker-sidebar[data-summary] {
+  /* Size the overview to its controls. Only provider rows need container queries. */
+  width: max-content;
+  max-width: 100%;
+  flex-basis: auto;
+  container-type: normal;
 }
 
 [data-collapsible="icon"] .usage-tracker-sidebar {
   display: none;
 }
 
-/* bb's footer menu is `flex-row flex-wrap-reverse`, so a strip that no longer
- * fits wraps onto a line above the footer icons. Keep the row intact and let
- * the strip alone absorb the shortfall. */
+/* Keep the tracker beside bb's actions. Older bb versions put the icons
+ * directly in this menu; newer versions measure a flexible group around More. */
 [data-sidebar="footer"] [data-sidebar="menu"]:has(> .usage-tracker-sidebar) {
   flex-wrap: nowrap;
 }
 
 [data-sidebar="footer"]
   [data-sidebar="menu"]:has(> .usage-tracker-sidebar)
-  > *:not(.usage-tracker-sidebar) {
+  > :not(.usage-tracker-sidebar, :has(#sidebar-footer-more)) {
   flex: none;
 }
 
@@ -863,4 +863,109 @@
   .usage-tracker-sidebar__details {
     animation: none;
   }
+}
+
+/* Leave the native actions room. Extra pairs scroll inside the strip, and
+ * each button can be reached with Tab. Refresh lives in the open card. */
+.usage-tracker-sidebar[data-pinned] {
+  max-width: min(8rem, 65%);
+}
+
+.usage-tracker-sidebar[data-pinned] .usage-tracker-sidebar__strip {
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.usage-tracker-sidebar__provider[data-quota] {
+  flex: none;
+  scroll-snap-align: start;
+  outline-offset: -2px;
+}
+
+/* Keep every button at its intrinsic width and snap between whole pairs. */
+.usage-tracker-sidebar[data-pinned] .usage-tracker-sidebar__strip[data-scroll] {
+  scroll-snap-type: x mandatory;
+}
+
+.usage-tracker-sidebar .usage-tracker-sidebar__quota-action {
+  flex: none;
+  padding: 0.4rem;
+  cursor: pointer;
+  font-size: 0.6875rem;
+  font-weight: 550;
+  color: var(--usage-sidebar-text);
+}
+
+.usage-tracker-sidebar__details > .usage-tracker-sidebar__quota-action,
+.usage-tracker-sidebar__quota-actions {
+  border-top: 1px solid var(--usage-sidebar-line);
+}
+
+.usage-tracker-sidebar__quota-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem;
+}
+
+.usage-tracker-sidebar__quota-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.usage-tracker-sidebar__quota-action:enabled:hover,
+.usage-tracker-sidebar__quota-option:hover,
+.usage-tracker-sidebar__quota-option:focus-within {
+  background: var(--usage-sidebar-hover);
+}
+
+.usage-tracker-sidebar__quota-actions .usage-tracker-sidebar__quota-action:last-child {
+  background: var(--usage-sidebar-text);
+  color: var(--usage-sidebar-surface);
+  border-radius: 0.375rem;
+  padding-inline: 0.625rem;
+}
+
+.usage-tracker-sidebar__picker {
+  font-size: 0.75rem;
+}
+
+.usage-tracker-sidebar__quota-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 0.625rem;
+  cursor: pointer;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+
+.usage-tracker-sidebar__quota-option + .usage-tracker-sidebar__quota-option {
+  border-top: 1px solid var(--usage-sidebar-line);
+}
+
+.usage-tracker-sidebar__quota-copy {
+  display: grid;
+  gap: 0.125rem;
+  overflow-wrap: anywhere;
+}
+
+.usage-tracker-sidebar__quota-copy > strong {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.usage-tracker-sidebar__quota-option:has(:checked) {
+  background-color: color-mix(in srgb, var(--usage-sidebar-text) 5%, transparent);
+}
+
+.usage-tracker-sidebar__quota-option small {
+  color: var(--usage-sidebar-muted);
+  font-size: 0.625rem;
 }
