@@ -15,6 +15,14 @@
   flex: 0 1 auto;
 }
 
+/* With no open tabs, the title may use everything except the + trigger
+   (2.25rem) and the center gap (0.5rem). */
+[data-action-topbar-title-group]:has(
+  ~ .action-topbar > .action-topbar__tabs:empty
+) {
+  max-width: calc(100% - 2.75rem) !important;
+}
+
 .action-topbar,
 .action-topbar button {
   margin: 0;

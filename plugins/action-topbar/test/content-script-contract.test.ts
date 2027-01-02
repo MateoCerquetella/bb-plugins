@@ -142,3 +142,10 @@ test("drags Actions with a local fallback when the native API is absent", () => 
     /\[data-action-topbar-action\][^{]*\{[^}]*cursor: grab/s,
   );
 });
+
+test("lets the thread title use the free space when no tabs are open", () => {
+  assert.match(
+    styles,
+    /\[data-action-topbar-title-group\]:has\(\s*~ \.action-topbar > \.action-topbar__tabs:empty\s*\)\s*\{\s*max-width: calc\(100% - 2\.75rem\) !important;/,
+  );
+});
